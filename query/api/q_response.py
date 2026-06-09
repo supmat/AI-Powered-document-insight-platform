@@ -9,6 +9,7 @@ from query.services.gemini_client import (
 from shared.database import get_db
 from gateway.api.deps import get_current_user
 from gateway.models.user import User
+from processing.services.ner_client import extract_entities
 
 router = APIRouter()
 
@@ -24,7 +25,10 @@ async def ask_question(
         embeddings_list = await get_embeddings([request.question])
         question_embedding = embeddings_list[0]
 
-        # 2. Retrieve chunks using the explicitly passed filter - enforce current user
+        # 2. Extract Entities for Hybrid Search Boosting
+        query_entities = extract_entities(request.question)
+
+        # 3. Retrieve chunks using the explicitly passed filter - enforce current user
         filters = request.filter or {}
         filters["tenant_id"] = current_user.email
 
@@ -33,6 +37,7 @@ async def ask_question(
             question_embedding=question_embedding,
             filters=filters,
             top_k=request.top_k,
+            query_entities=query_entities,
         )
         if chunk_results:
             top_distance = chunk_results[0][1]

@@ -11,7 +11,11 @@ client = TestClient(app)
 @patch("query.api.q_response.get_embeddings")
 @patch("query.api.q_response.retrieve_relevant_chunks")
 @patch("query.api.q_response.generate_rag_answer")
-def test_ask_question_endpoint(mock_gen_ans, mock_ret_chunks, mock_get_embed):
+@patch("query.api.q_response.extract_entities")
+def test_ask_question_endpoint(
+    mock_extract, mock_gen_ans, mock_ret_chunks, mock_get_embed
+):
+    mock_extract.return_value = [{"text": "France", "label": "GPE"}]
     # Mock authentication
     mock_user = User(id=1, email="test@tenant.com", full_name="Test User")
 
@@ -72,7 +76,11 @@ def test_ask_question_endpoint(mock_gen_ans, mock_ret_chunks, mock_get_embed):
 
 @patch("query.api.q_response.get_embeddings")
 @patch("query.api.q_response.retrieve_relevant_chunks")
-def test_ask_question_endpoint_error_handling(mock_ret_chunks, mock_get_embed):
+@patch("query.api.q_response.extract_entities")
+def test_ask_question_endpoint_error_handling(
+    mock_extract, mock_ret_chunks, mock_get_embed
+):
+    mock_extract.return_value = []
     # Mock authentication
     mock_user = User(id=1, email="test@tenant.com", full_name="Test User")
 

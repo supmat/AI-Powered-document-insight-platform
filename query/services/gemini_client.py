@@ -2,8 +2,9 @@ import asyncio
 from google import genai
 from google.genai import types
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List, Dict, Tuple, Any
+from sqlalchemy import select, cast, Integer
+from sqlalchemy.dialects.postgresql import JSONB
+from typing import List, Dict, Tuple, Any, Optional
 from shared.models import DocumentChunk
 from processing.core.config import settings
 from shared.security import SecretService
@@ -89,12 +90,26 @@ def _generate_local_answer(prompt: str) -> str:
 
 
 async def retrieve_relevant_chunks(
-    db: AsyncSession, question_embedding: list[float], filters: Dict, top_k: int
+    db: AsyncSession,
+    question_embedding: list[float],
+    filters: Dict,
+    top_k: int,
+    query_entities: Optional[list[dict]] = None,
 ) -> List[Tuple[Any, Any]]:
-    # Calculate the distance and label it
-    distance_col = DocumentChunk.embedding.cosine_distance(question_embedding).label(
-        "distance"
-    )
+    # Calculate the base cosine distance
+    distance_col = DocumentChunk.embedding.cosine_distance(question_embedding)
+
+    # Hybrid Search exact-match boosting
+    if query_entities:
+        for q_ent in query_entities:
+            # Check if chunk's entities JSON array contains the exact entity text
+            match_condition = cast(DocumentChunk.entities, JSONB).contains(
+                [{"text": q_ent["text"]}]
+            )
+            # If match_condition is true, subtract 0.15 from the distance (boosting it)
+            distance_col = distance_col - (cast(match_condition, Integer) * 0.15)
+
+    distance_col = distance_col.label("distance")
 
     """Retrieves passages matching the vector and the applied filter."""
     stmt = select(DocumentChunk, distance_col)
